@@ -59,6 +59,7 @@ function forget() {
 
 async function call(url: string, body: unknown, token?: string): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
   const res = await net.fetch(url, {
+    signal: AbortSignal.timeout(15_000),   // zaseknutý požadavek nesmí blokovat start (obnova relace, knihovna)
     method: "POST",
     headers: { apikey: api().publishableKey, "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body ?? {}),
@@ -271,6 +272,7 @@ export async function rest<T>(pathAndQuery: string, init: { method?: string; bod
   const token = await accessToken();
   if (!token) throw new Error("not_signed_in");
   const res = await net.fetch(`${api().supabaseUrl}${pathAndQuery}`, {
+    signal: AbortSignal.timeout(20_000),
     method: init.method ?? "GET",
     headers: { apikey: api().publishableKey, authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),

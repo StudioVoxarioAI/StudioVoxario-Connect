@@ -237,11 +237,12 @@ if (setupMode) {
       catalogNow();                                      // katalog hned (uložený / přibalený)
       const restoring = restore();                       // účet z uložených údajů se ukáže hned, relace se obnoví na pozadí
       primeLibrary();                                    // knihovna z poslední synchronizace – bez čekání na web
-      await restoring;
-      // katalog (verze, ceny) a knihovna (vlastnictví) souběžně – dřív knihovna čekala na celý katalog
-      await Promise.all([refreshCatalog().then(() => { lastUpdateCheck = Date.now(); }).catch(() => undefined),
-                         refreshLibrary().catch(() => undefined)]);
-      await syncApps();
+      const detecting = syncApps().catch(() => undefined); // nainstalované programy hned (lokální, nečeká na web)
+      // katalog (verze, ceny) hned souběžně s obnovou relace; knihovna (vlastnictví) až s platnou relací
+      const catalog = refreshCatalog().then(() => { lastUpdateCheck = Date.now(); }).catch(() => undefined);
+      await restoring.catch(() => undefined);
+      await Promise.all([catalog, refreshLibrary().catch(() => undefined), detecting]);
+      await syncApps().catch(() => undefined);           // znovu s čerstvým katalogem (nové produkty)
       // hry ze starého launcheru Ashes of Eryon převzít bez stahování (jen poprvé – pak už je Connect má)
       const adopted = await adoptLegacy().catch(() => []);
       for (const f of adopted) {

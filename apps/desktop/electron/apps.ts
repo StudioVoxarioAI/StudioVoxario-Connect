@@ -69,7 +69,7 @@ async function detectAppRaw(p: Product): Promise<Detected | null> {
 interface SetupSource { file: string; size?: number; sha256?: string; version?: string; urls: string[]; headers: Record<string, string> }
 
 async function json<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
-  const r = await net.fetch(url, { headers: { accept: "application/json", "cache-control": "no-cache", ...headers } });
+  const r = await net.fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json", "cache-control": "no-cache", ...headers } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()) as T;
 }
@@ -107,7 +107,7 @@ async function resolveSource(p: Product): Promise<SetupSource> {
       `${a.supabaseUrl}/rest/v1/shop_items?select=id,file_name,file_size,file_sha256,file_parts,file_version&product_key=eq.${encodeURIComponent(p.shopKey ?? p.id)}`, headers);
     const it = rows[0];
     if (!it?.file_parts?.length) throw new Error("Instalátor zatím není v obchodě nahraný.");
-    const can = await net.fetch(`${a.supabaseUrl}/rest/v1/rpc/shop_can_download`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ p_item: it.id }) });
+    const can = await net.fetch(`${a.supabaseUrl}/rest/v1/rpc/shop_can_download`, { signal: AbortSignal.timeout(15_000), method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ p_item: it.id }) });
     if (can.ok && (await can.json()) === false) throw new Error("Licence nezahrnuje tuto verzi (aktualizace vypršely) – prodlužte je Upgrade passem na webu.");
     return {
       file: it.file_name || `${p.id}-setup.exe`, size: it.file_size ?? undefined, sha256: it.file_sha256 ?? undefined, version: it.file_version ?? undefined, headers,
@@ -118,6 +118,8 @@ async function resolveSource(p: Product): Promise<SetupSource> {
 }
 
 export interface SetupProgress { onPlan: (total: number) => void; onBytes: (n: number) => void; onPhase: (ph: "downloading" | "verifying" | "installing") => void }
+
+const PARALLEL_PARTS = 4;
 
 /** Stáhne instalátor (navazuje po přerušení) a ověří ho. Vrací cestu k souboru a verzi. */
 export async function downloadSetup(p: Product, ctx: Omit<DownloadCtx, "fetch" | "onBytes">, prog: SetupProgress): Promise<{ file: string; version?: string }> {
@@ -133,12 +135,20 @@ export async function downloadSetup(p: Product, ctx: Omit<DownloadCtx, "fetch" |
     await downloadResumable(src.urls[0]!, target + ".partial", src.size, dctx);
     fs.renameSync(target + ".partial", target);
   } else {
-    const pieces: string[] = [];
-    for (let i = 0; i < src.urls.length; i++) {
-      const piece = `${target}.part${i}`;
-      if (!fs.existsSync(piece + ".ok")) { await downloadResumable(src.urls[i]!, piece, undefined, dctx); fs.writeFileSync(piece + ".ok", ""); }
-      pieces.push(piece);
-    }
+    // části souběžně (4 najednou) – jedno spojení na části bylo u velkých instalátorů (engine ~540 MB) pomalé
+    const pieces = src.urls.map((_, i) => `${target}.part${i}`);
+    for (const x of pieces) { try { prog.onBytes(fs.statSync(x).size); } catch { /* část ještě nezačala */ } }   // stažené z minula (navazuje se)
+    let next = 0;
+    const worker = async () => {
+      while (next < pieces.length) {
+        const i = next++;
+        const piece = pieces[i]!;
+        if (fs.existsSync(piece + ".ok")) continue;
+        await downloadResumable(src.urls[i]!, piece, undefined, dctx);
+        fs.writeFileSync(piece + ".ok", "");
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, pieces.length) }, worker));
     const out = fs.createWriteStream(target);
     for (const x of pieces) await pipeline(fs.createReadStream(x), out, { end: false });
     await new Promise<void>((r, j) => out.end((e?: Error | null) => (e ? j(e) : r())));

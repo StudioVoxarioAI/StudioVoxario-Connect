@@ -242,11 +242,14 @@ function recordExternal(id: string, d: { dir: string; exe: string; version?: str
 /** Zjistí aplikace nainstalované mimo Connect (nebo odinstalované ve Windows) a srovná záznamy. */
 export async function syncApps() {
   let changed = false;
-  for (const p of products()) {
-    if (p.build?.kind !== "installer" && p.build?.kind !== "shop-file") continue;
+  // detekce (registry + verze exe) všech programů souběžně – postupně to při startu trvalo několik sekund
+  const list = products().filter((p) => (p.build?.kind === "installer" || p.build?.kind === "shop-file") && !(installs.get()[p.id] && !installs.get()[p.id]!.external));
+  const found = await Promise.all(list.map((p) => detectApp(p).catch(() => null)));
+  for (let k = 0; k < list.length; k++) {
+    const p = list[k]!;
     const rec = installs.get()[p.id];
     if (rec && !rec.external) continue;
-    const d = await detectApp(p).catch(() => null);
+    const d = found[k];
     if (d) {
       if (!rec || rec.dir !== d.dir || (d.version && rec.version !== d.version) || rec.uninstall !== d.uninstall) { recordExternal(p.id, d); changed = true; }
     } else if (rec && !running.has(p.id)) { installs.update((all) => { delete all[p.id]; }); changed = true; }

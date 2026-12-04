@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.6.6",
+    "date": "2026-12-04",
+    "title": "Rychlejší start a stahování aktualizací",
+    "titleEn": "Faster startup and update downloads",
+    "changes": [
+      {
+        "type": "improvement",
+        "text": "Velké instalátory (Voxario Studio Engine) se stahují po 4 částech najednou – aktualizace enginu je několikanásobně rychlejší.",
+        "textEn": "Large installers (Voxario Studio Engine) download 4 parts at once – engine updates are several times faster."
+      },
+      {
+        "type": "improvement",
+        "text": "Rychlejší start: katalog a nainstalované programy se načítají hned, souběžně s obnovou přihlášení; pomalá odpověď webu už start nezdrží (časové limity).",
+        "textEn": "Faster startup: the catalog and installed programs load right away, alongside restoring sign-in; a slow web response no longer holds startup (timeouts)."
+      }
+    ]
+  },
+  {
     "version": "0.6.5",
     "date": "2026-11-25",
     "title": "Aktualizace enginu nabídnuté rovnou, rychlejší účet",
