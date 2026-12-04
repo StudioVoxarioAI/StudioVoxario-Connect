@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.6.7",
+    "date": "2026-12-05",
+    "title": "Oprava zaseknutého stavu „Offline“",
+    "titleEn": "Fix for being stuck “Offline”",
+    "changes": [
+      {
+        "type": "fix",
+        "text": "Když se Connect spustil dřív, než naskočil internet (např. se startem systému), zůstal ve stavu „Offline – zobrazena uložená data“ až do restartu. Teď přihlášení zkouší obnovit sám (za 15 s, pak postupně řidčeji) a po připojení se stav, knihovna i katalog hned obnoví.",
+        "textEn": "If Connect started before the internet was up (e.g. at system startup), it stayed “Offline – showing saved data” until restarted. It now retries restoring the sign-in on its own (after 15 s, then less often) and refreshes the status, library and catalog as soon as it is back online."
+      }
+    ]
+  },
+  {
     "version": "0.6.6",
     "date": "2026-12-04",
     "title": "Rychlejší start a stahování aktualizací",

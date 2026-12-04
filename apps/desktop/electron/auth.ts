@@ -33,6 +33,10 @@ export function status(): AuthStatus {
   if (isDemo) return { signedIn: true, pending: false, user: demoUser, error: null, secureStorage: true, offline: false };
   return { signedIn: !!user, pending: !!pending, user, error: lastError, secureStorage: safeStorage.isEncryptionAvailable(), offline };
 }
+const reconnectHandlers: Array<() => void> = [];
+/** Volá se, když se přihlášení po výpadku sítě znovu obnoví (knihovnu a katalog je pak dobré obnovit). */
+export function onReconnect(fn: () => void) { reconnectHandlers.push(fn); }
+
 function emit() {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send("connect:auth", status());
 }
@@ -117,14 +121,34 @@ async function refresh(refreshToken: string) {
  * zároveň (katalog s manifesty her, restore, knihovna) a během stahování každé souběžné stahování zvlášť – výsledkem
  * bylo odhlášení po každém restartu a hry/aplikace nešlo instalovat (knihovna bez přihlášení nic nepovolí).
  */
+// Offline (např. Connect se spustil se systémem dřív, než naskočila síť): obnovu zkoušet znovu sám –
+// za 15 s, pak 30 s, 1 min … nejvýš po 5 minutách, dokud se nepodaří
+let retryTimer: NodeJS.Timeout | null = null;
+let retryDelay = 15_000;
+function scheduleRetry() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (!offline || !(session?.refresh_token ?? readStored()?.refresh_token)) { retryDelay = 15_000; return; }
+    retryDelay = Math.min(retryDelay * 2, 5 * 60_000);   // další pokus (při neúspěchu ho naplánuje refreshOnce) později
+    void refreshOnce().then(() => { if (!offline) retryDelay = 15_000; });
+  }, retryDelay);
+  retryTimer.unref?.();
+}
+
 let inflight: Promise<void> | null = null;
 function refreshOnce(): Promise<void> {
   if (inflight) return inflight;
   inflight = (async () => {
     const rt = session?.refresh_token ?? readStored()?.refresh_token;
     if (!rt) return;
+    const wasOffline = offline;
     try {
       await refresh(rt);
+      if (wasOffline) {   // zpět online: okno se to musí dozvědět (dřív zůstalo „Offline“ až do restartu)
+        emit();
+        for (const h of reconnectHandlers) { try { h(); } catch { /* nic */ } }
+      }
     } catch (e) {
       let err = e as Error & { invalid?: boolean };
       // token mezitím vyměnil někdo jiný (uložený je novější) -> zkusit ten
@@ -133,7 +157,7 @@ function refreshOnce(): Promise<void> {
         try { await refresh(stored); return; } catch (e2) { err = e2 as Error & { invalid?: boolean }; }
       }
       if (err.invalid) { forget(); lastError = "Přihlášení vypršelo – přihlaste se prosím znovu."; }
-      else offline = true;     // bez sítě: uložené přihlášení zůstává, zkusí se znovu
+      else { offline = true; scheduleRetry(); }   // bez sítě: uložené přihlášení zůstává, zkusí se znovu
       emit();
     }
   })().finally(() => { inflight = null; });

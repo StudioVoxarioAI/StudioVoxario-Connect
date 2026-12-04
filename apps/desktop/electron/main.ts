@@ -3,7 +3,7 @@
 // Jedna instance; deep link studiovoxario:// (nákup na webu, otevření produktu) se předá do okna.
 import { app, BrowserWindow, ipcMain, shell, safeStorage } from "electron";
 import path from "node:path";
-import { cancelSignIn, restore, signIn, signOut, status as authStatus } from "./auth";
+import { cancelSignIn, onReconnect, restore, signIn, signOut, status as authStatus } from "./auth";
 import { catalogNow, refresh as refreshCatalog } from "./catalog";
 import { applyLimits, cancel, enqueue, hooks, kick, syncApps, launch, move, openFolder, pause, resume, state as installsState, uninstall } from "./installer";
 import { claim, libraryNow, licenses, primeLibrary, redeemKey, refreshLibrary, setFavorite } from "./library";
@@ -235,6 +235,8 @@ if (setupMode) {
     // po startu: obnovit přihlášení, katalog a knihovnu (nic z toho neblokuje okno)
     void (async () => {
       catalogNow();                                      // katalog hned (uložený / přibalený)
+      // po výpadku sítě (např. start se systémem před připojením) se přihlášení obnoví samo – pak i knihovna a katalog
+      onReconnect(() => { void refreshLibrary().catch(() => undefined); void refreshCatalog().catch(() => undefined); });
       const restoring = restore();                       // účet z uložených údajů se ukáže hned, relace se obnoví na pozadí
       primeLibrary();                                    // knihovna z poslední synchronizace – bez čekání na web
       const detecting = syncApps().catch(() => undefined); // nainstalované programy hned (lokální, nečeká na web)
