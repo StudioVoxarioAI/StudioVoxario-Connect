@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.6.8",
+    "date": "2026-12-05",
+    "title": "Nové obrázky Voxario Studia",
+    "titleEn": "New Voxario Studio images",
+    "changes": [
+      {
+        "type": "improvement",
+        "text": "Voxario Studio má v Obchodě i v Knihovně vlastní obrázky přímo z editoru (tvorba hry, střih videa, 3D modelování, 3D tisk) místo snímků ze hry Fantasy.",
+        "textEn": "Voxario Studio now shows its own images straight from the editor (game creation, video editing, 3D modeling, 3D printing) in the Store and Library instead of shots from the Fantasy game."
+      }
+    ]
+  },
+  {
     "version": "0.6.7",
     "date": "2026-12-05",
     "title": "Oprava zaseknutého stavu „Offline“",
