@@ -26,7 +26,7 @@ describe("loadCatalog", () => {
       bundled, bundledBase: "file:///app/dist/index.html",
     });
     expect(cat.source).toBe("bundled");
-    expect(cat.products.map((p) => p.id)).toEqual(["ashes-of-eryon", "fantasy", "voxario-studio-engine", "voxar-app", "voxario-protect", "voxario-browser"]);
+    expect(cat.products.map((p) => p.id)).toEqual(["ashes-of-eryon", "fantasy", "life-estate-farm", "voxario-studio-engine", "voxar-app", "voxario-protect", "voxario-browser"]);
     const engine = cat.products.find((p) => p.id === "voxario-studio-engine")!;
     expect(engine.pricing.price).toBe(790);
     expect(engine.latestVersion).toBe("1.30.0");
@@ -38,7 +38,7 @@ describe("loadCatalog", () => {
   });
   it("úplně offline: nespadne, vrátí snapshot bez živých údajů", async () => {
     const cat = await loadCatalog({ fetcher: fakeFetch({}), bundled, bundledBase: "file:///app/dist/index.html" });
-    expect(cat.products).toHaveLength(6);
+    expect(cat.products).toHaveLength(7);
     expect(cat.live).toEqual({ prices: false, versions: false });
   });
   it("bez webu: starší uložená kopie nepřebije přibalený katalog nové verze aplikace, novější ano", async () => {

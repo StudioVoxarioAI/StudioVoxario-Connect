@@ -83,8 +83,8 @@ async function platformRole(uid: string): Promise<{ role: PlatformRole; manages:
     const rows = await rest<Array<{ role: string }>>(`/rest/v1/user_roles?select=role&user_id=eq.${encodeURIComponent(uid)}`);
     const roles = rows.map((x) => x.role);
     const role: PlatformRole = roles.includes("admin") ? "admin" : roles.includes("editor") ? "editor" : "player";
-    // správce vidí ve Správě obě hry; Fantasy jde spravovat až s migrací webu (Správa to vysvětlí)
-    return { role, manages: role === "admin" ? ["ashes-of-eryon", "fantasy"] : role === "editor" ? ["fantasy"] : [] };
+    // správce vidí ve Správě všechny hry; Fantasy a Life Estate Farm jdou spravovat až s migrací webu (Správa to vysvětlí)
+    return { role, manages: role === "admin" ? ["ashes-of-eryon", "fantasy", "life-estate-farm"] : role === "editor" ? ["fantasy", "life-estate-farm"] : [] };
   }
 }
 
@@ -99,7 +99,7 @@ export async function refreshLibrary(): Promise<LibraryState> {
       const st = demoStates[p.id] ?? "claimable";
       return { productId: p.id, owned: st === "owned", state: st, favorite: p.id === "fantasy", acquiredAt: "2026-11-01T12:00:00Z" } as LibraryItem;
     });
-    return (emit({ signedIn: true, items, checkedAt: new Date().toISOString(), offline: false, role: "admin", manages: ["ashes-of-eryon", "fantasy"] }), last);
+    return (emit({ signedIn: true, items, checkedAt: new Date().toISOString(), offline: false, role: "admin", manages: ["ashes-of-eryon", "fantasy", "life-estate-farm"] }), last);
   }
   const uid = a.user.id;
   let offline = false;

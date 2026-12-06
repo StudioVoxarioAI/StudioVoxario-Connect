@@ -123,6 +123,57 @@
       ]
     },
     {
+      "id": "life-estate-farm",
+      "type": "game",
+      "name": "Life Estate Farm",
+      "tagline": "Fotorealistický život na vlastním statku – louka, seno, stroje a venkov.",
+      "description": "Převezmi zchátralý venkovský statek a postav z něj prosperující farmu. Budovy mají skutečné rozměry – statek s obytnými patry, stodola, kůlna, výkupna, obchod se stroji i venkovská banka.\n\n- sekání louky kosou a později strojem, sušení a svážení sena\n- traktor, valník a žací lišta bez značek, bláto, uvíznutí a vyprošťování lanem\n- banka s úvěrem na stroje a spořicím účtem\n- střídání dne a noci a počasí, mokrá cesta zhoršuje přilnavost\n\n*Předběžný přístup – další etapy přinesou roční období, zvířata se psem, kooperaci a mapu Evropy.*",
+      "media": {
+        "icon": "life-estate-farm/icon.webp",
+        "cover": "life-estate-farm/cover.webp",
+        "hero": "life-estate-farm/hero.webp",
+        "screenshots": [
+          "life-estate-farm/shot-1.webp",
+          "life-estate-farm/shot-2.webp",
+          "life-estate-farm/shot-3.webp",
+          "life-estate-farm/shot-4.webp",
+          "life-estate-farm/shot-5.webp",
+          "life-estate-farm/shot-6.webp"
+        ]
+      },
+      "tags": [
+        "Simulace",
+        "Farma",
+        "Otevřený svět",
+        "Fotorealistické"
+      ],
+      "genres": [
+        "Simulace",
+        "Farmaření"
+      ],
+      "pricing": {
+        "model": "free"
+      },
+      "access": "account_permission",
+      "status": "early_access",
+      "platforms": [
+        "windows"
+      ],
+      "systemRequirements": {
+        "min": "Windows 10 64-bit · 4jádrový procesor · 8 GB RAM · grafika s Vulkan 1.2 · 3 GB místa",
+        "recommended": "Windows 11 64-bit · 8jádrový procesor · 16 GB RAM · RTX 3060 a novější (DLSS, ray tracing) · SSD"
+      },
+      "developer": "StudioVoxario",
+      "featured": 2.5,
+      "build": {
+        "kind": "voxario-manifest",
+        "manifestUrl": "https://rioexuvgvmdwvidfakxy.supabase.co/storage/v1/object/public/game-updates/unity/latest-life-estate-farm.json"
+      },
+      "related": [
+        "fantasy"
+      ]
+    },
+    {
       "id": "voxario-studio-engine",
       "type": "software",
       "category": "engine",
