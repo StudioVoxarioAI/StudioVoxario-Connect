@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-09",
+    "title": "Aktualizace v okně, rychlejší Obchod",
+    "titleEn": "Update dialog, faster Store",
+    "changes": [
+      {
+        "type": "improvement",
+        "text": "Stažená aktualizace Connectu se nabídne ve vyskakovacím okně uprostřed (Restartovat a aktualizovat / Později). V horní liště zůstane jen malá ikona, takže v menším okně už nepřekrývá záložky.",
+        "textEn": "A downloaded Connect update is now offered in a centered dialog (Restart and update / Later). Only a small icon stays in the top bar, so it no longer covers the tabs in a smaller window."
+      },
+      {
+        "type": "fix",
+        "text": "Nová hra v katalogu (např. Life Estate Farm) se v Obchodě ukáže hned – tlačítko se už netočí, dokud se knihovna neobnoví.",
+        "textEn": "A new game in the catalog (e.g. Life Estate Farm) shows up in the Store right away – its button no longer spins until the library refreshes."
+      }
+    ]
+  },
+  {
     "version": "0.6.9",
     "date": "2026-12-06",
     "title": "Nová hra Life Estate Farm",

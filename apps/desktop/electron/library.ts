@@ -7,7 +7,7 @@
 import type { Product } from "@connect/catalog-client";
 import { BrowserWindow } from "electron";
 import { edge, rest, status as authStatus } from "./auth";
-import { currentCatalog, refresh as refreshCatalog } from "./catalog";
+import { currentCatalog, onCatalogChange, refresh as refreshCatalog } from "./catalog";
 import { demoStates, isDemo } from "./demo";
 import { JsonStore } from "./store";
 
@@ -140,6 +140,21 @@ export async function refreshLibrary(): Promise<LibraryState> {
   }
   return last;
 }
+
+// Nový katalog (např. přibyla hra): položky knihovny přepočítat hned z uložených údajů – jinak by Obchod
+// u nové hry točil kolečko, dokud by se knihovna neobnovila z webu. Pro hry bez známého přístupu pak ověřit web.
+let lastCatalogIds = "";
+onCatalogChange(() => {
+  const a = authStatus();
+  const products = currentCatalog()?.products ?? [];
+  const ids = products.map((p) => p.id).join(",");
+  if (ids === lastCatalogIds) return;
+  lastCatalogIds = ids;
+  if (!a.signedIn || !a.user || isDemo) { void refreshLibrary().catch(() => undefined); return; }
+  const d = userData(a.user.id);
+  emit({ ...last, signedIn: true, items: buildItems(a.user.id, products), role: d.role?.role ?? last.role, manages: d.role?.manages ?? last.manages });
+  if (products.some((p) => p.access === "account_permission" && !d.remote[p.id])) void refreshLibrary().catch(() => undefined);
+});
 
 /** Hned po startu: knihovna z poslední synchronizace (bez čekání na web), web ji pak potvrdí. */
 export function primeLibrary(): LibraryState {

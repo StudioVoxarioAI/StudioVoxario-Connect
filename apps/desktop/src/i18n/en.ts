@@ -69,7 +69,7 @@ export const en: Dict = {
   },
   updates: { available: "Update available: {{name}}", started: "{{name}}: update started (see Downloads).", later: "Later" },
   updater: {
-    title: "StudioVoxario Connect {{v}}", check: "Check now", restart: "Restart and update", restartIn: "Updating in {{s}} s", later: "Later", readyText: "Connect {{v}} is downloaded – restarting takes a few seconds.",
+    dialogLabel: "Connect update", title: "StudioVoxario Connect {{v}}", check: "Check now", restart: "Restart and update", restartIn: "Updating in {{s}} s", later: "Later", readyText: "Connect {{v}} is downloaded – restarting takes a few seconds.",
     idle: "Updates are checked automatically.", disabled: "Development build – updates are off.", checking: "Checking for updates…",
     available: "Version {{v}} is available.", downloading: "Downloading version {{v}}… {{p}} %", ready: "Version {{v}} is ready to install.",
     none: "You are up to date.", error: "Could not check for updates: {{e}}",

@@ -7,6 +7,7 @@ import { SearchPalette } from "../components/SearchPalette";
 import { CommandBar } from "../components/CommandBar";
 import { StatusDock } from "../components/StatusDock";
 import { Toasts } from "../components/Toasts";
+import { UpdateDialog } from "../components/UpdateDialog";
 import { WhatsNew } from "../components/WhatsNew";
 import { useSettings } from "../lib/settings";
 import { Account } from "../pages/Account";
@@ -64,6 +65,7 @@ export function App() {
         <SearchPalette open={search} onClose={() => setSearch(false)} />
         <Toasts />
         <WhatsNew />
+        <UpdateDialog />
       </HashRouter>
     </QueryClientProvider>
   );

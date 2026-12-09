@@ -1,5 +1,4 @@
 import { Loader2, LogIn, Minus, RefreshCw, Search, Settings, Square, X } from "lucide-react";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth, useLibrary } from "../lib/account";
@@ -7,6 +6,7 @@ import { bridge } from "../lib/bridge";
 import { useInstalls, useUpdater } from "../lib/installs";
 import { useLive } from "../lib/live";
 import { Avatar } from "./Avatar";
+import { openUpdateDialog } from "./UpdateDialog";
 
 const tabs = [
   { to: "/", key: "home" },
@@ -16,20 +16,14 @@ const tabs = [
   { to: "/downloads", key: "downloads" },
 ] as const;
 
-/** Stažená aktualizace Connectu: odpočet automatického restartu (s „Později“), jinak tlačítko restartu. */
+/** Stažená aktualizace Connectu: jen malá ikona (okno aktualizace je UpdateDialog), aby nepřekrývala záložky. */
 function UpdateChip({ version, restartAt }: { version?: string; restartAt?: number }) {
   const { t } = useTranslation();
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (!restartAt) return; const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, [restartAt]);
-  const left = restartAt ? Math.max(0, Math.ceil((restartAt - now) / 1000)) : 0;
   return (
-    <div className="no-drag flex items-center gap-1">
-      <button onClick={() => bridge.updater.install()} title={t("updater.readyText", { v: version })}
-        className="hud-btn flex h-9 items-center gap-2 whitespace-nowrap bg-success/15 px-3 text-xs font-semibold uppercase tracking-wider text-success hover:bg-success/25">
-        <RefreshCw size={14} className={restartAt ? "animate-spin" : ""} />{restartAt ? t("updater.restartIn", { s: left }) : t("updater.restart")}
-      </button>
-      {restartAt && <button onClick={() => bridge.updater.postpone()} className="h-9 px-2 text-xs text-muted hover:text-foreground">{t("updater.later")}</button>}
-    </div>
+    <button onClick={() => openUpdateDialog()} title={t("updater.readyText", { v: version })} aria-label={t("updater.restart")}
+      className="no-drag hud-btn grid h-9 w-9 shrink-0 place-items-center bg-success/15 text-success hover:bg-success/25">
+      <RefreshCw size={15} className={restartAt ? "animate-spin" : ""} />
+    </button>
   );
 }
 

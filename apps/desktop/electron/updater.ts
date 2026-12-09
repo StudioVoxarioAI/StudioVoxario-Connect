@@ -33,6 +33,8 @@ export const updaterStatus = () => status;
 export function setupUpdater(logger: (s: string) => void, isBusy: () => boolean) {
   log = logger;
   busy = isBusy;
+  // jen pro náhledy (scripts/shots.mjs) v nezabalené aplikaci: předstírá staženou aktualizaci
+  if (!app.isPackaged && process.env.CONNECT_PREVIEW_UPDATE) { status = { state: "ready", version: process.env.CONNECT_PREVIEW_UPDATE }; return; }
   if (!app.isPackaged || process.env.CONNECT_NO_UPDATE === "1") return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
