@@ -1,7 +1,7 @@
 // Instalace, aktualizace, oprava, spuštění a odinstalace her (SPEC 6.4, 6.8) – hlavní proces.
 // Fronta stahování je trvalá (přežije restart aplikace i pád): rozpracované soubory zůstávají v <hra>/.staging
 // a runInstall na ně naváže (HTTP Range). Najednou běží jedna úloha (pořadí ve frontě), ostatní čekají.
-import type { Product } from "@connect/catalog-client";
+import { appModules, type Product } from "@connect/catalog-client";
 import { markVerified, readState, rollbackInstall, runInstall, uninstall as removeInstall, dirSize, RateLimiter, type VoxManifest } from "@connect/installer-core/node";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { app, BrowserWindow, shell } from "electron";
 import { compareVersions } from "@connect/installer-core";
-import { detectApp, downloadSetup, runSetup, uninstallApp } from "./apps";
+import { detectApp, downloadSetup, readModules, runSetup, uninstallApp } from "./apps";
 import { gameTicket } from "./auth";
 import { storageFetch } from "./storage";
 import { currentCatalog, onCatalogChange } from "./catalog";
@@ -22,6 +22,8 @@ export type JobPhase = "queued" | "downloading" | "verifying" | "installing" | "
 export interface Job {
   productId: string; mode: "install" | "update" | "repair"; version: string; dir: string;
   totalBytes: number; doneBytes: number; phase: JobPhase; error?: string; addedAt: string;
+  /** moduly programu, které se mají přidat (Voxario Studio Engine) */
+  modules?: string[];
 }
 export interface InstallRecord {
   dir: string; version: string; installedAt: string; sizeOnDisk: number; lastPlayedAt?: string; playtimeSeconds: number;
@@ -29,7 +31,7 @@ export interface InstallRecord {
   external?: boolean; exe?: string; uninstall?: string; machine?: boolean;
 }
 export interface InstallsState {
-  installs: Record<string, InstallRecord & { updateAvailable: boolean; running: boolean }>;
+  installs: Record<string, InstallRecord & { updateAvailable: boolean; running: boolean; modules?: string[] }>;
   jobs: Job[];
   speed: number;                 // B/s aktuální
   history: number[];             // posledních 60 vzorků (1 s) pro graf
@@ -79,7 +81,7 @@ export function state(): InstallsState {
     const update = r.external
       ? !p?.build?.selfUpdates && !!p?.latestVersion && !!r.version && compareVersions(p.latestVersion, r.version) > 0
       : !!p?.latestVersion && p.latestVersion !== r.version;
-    out[id] = { ...r, updateAvailable: update, running: running.has(id) };
+    out[id] = { ...r, updateAvailable: update, running: running.has(id), modules: r.external ? readModules(id, r.dir) : undefined };
   }
   let diskFree: number | undefined;
   try { const dir = settings().libraries[0] || defaultLibraryDir(); fs.mkdirSync(dir, { recursive: true }); const s = fs.statfsSync(dir); diskFree = s.bavail * s.bsize; } catch { /* nic */ }
@@ -131,7 +133,7 @@ function ensureWritable(dir: string) {
 }
 
 /** Zařadí instalaci / aktualizaci / opravu do fronty. */
-export function enqueue(productId: string, mode: Job["mode"], libraryDir?: string): InstallsState {
+export function enqueue(productId: string, mode: Job["mode"], libraryDir?: string, modules: string[] = []): InstallsState {
   let p = product(productId);
   const item = libraryNow().items.find((i) => i.productId === productId);
   if (!item?.owned) throw new Error("Produkt není ve vaší knihovně (nebo k němu nemáte přístup).");
@@ -140,15 +142,22 @@ export function enqueue(productId: string, mode: Job["mode"], libraryDir?: strin
   const kind = p?.build?.kind;
   const external = kind === "installer" || kind === "shop-file";
   if (!p || !(external || (kind === "voxario-manifest" && p.build?.manifestUrl))) throw new Error("Tento produkt zatím nejde instalovat přes Connect.");
-  if (running.has(productId)) throw new Error("Aplikace běží – nejdřív ji ukončete.");
+  const add = appModules(productId).map((m) => m.id).filter((m) => modules.includes(m));
+  // modul jde přidat i do spuštěného programu (instalátor pak základ nechá být)
+  if (running.has(productId) && !add.length) throw new Error("Aplikace běží – nejdřív ji ukončete.");
   const rec = installs.get()[productId];
   const dir = external ? path.join(app.getPath("userData"), "setups", productId)
     : rec?.dir ?? path.join(libraryDir || settings().libraries[0] || defaultLibraryDir(), productId);
   ensureWritable(dir);
   queueStore.update((q) => {
     const existing = q.jobs.find((j) => j.productId === productId);
-    if (existing) { existing.mode = mode; existing.phase = "queued"; existing.error = undefined; return; }
-    q.jobs.push({ productId, mode, version: p.latestVersion ?? "?", dir, totalBytes: p.sizeBytes ?? 0, doneBytes: 0, phase: "queued", addedAt: new Date().toISOString() });
+    if (existing) { existing.mode = mode; existing.error = undefined;
+      if (add.length) existing.modules = [...new Set([...(existing.modules ?? []), ...add])];
+      // modul přidaný k běžícímu stahování: stahuje se stejný instalátor, od začátku se nejede
+      if (active?.productId !== productId) existing.phase = "queued";
+      return;
+    }
+    q.jobs.push({ productId, mode, version: p.latestVersion ?? "?", dir, totalBytes: p.sizeBytes ?? 0, doneBytes: 0, phase: "queued", addedAt: new Date().toISOString(), ...(add.length ? { modules: add } : {}) });
   });
   emit(true);
   void pump();
@@ -222,7 +231,8 @@ async function runExternalJob(job: Job, p: Product, ctrl: AbortController) {
     },
   });
   setJob(job.productId, (j) => { j.phase = "installing"; if (setup.version) j.version = setup.version; });
-  const d = await runSetup(p, setup.file);
+  const add = queueStore.get().jobs.find((x) => x.productId === job.productId)?.modules ?? [];   // i moduly přidané během stahování
+  const d = await runSetup(p, setup.file, add);
   recordExternal(job.productId, d, setup.version);
   queueStore.update((q) => { q.jobs = q.jobs.filter((x) => x.productId !== job.productId); });
   notify("installed", p.name);

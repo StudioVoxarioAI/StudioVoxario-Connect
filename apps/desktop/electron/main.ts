@@ -40,6 +40,7 @@ if (setupMode) app.setPath("userData", path.join(app.getPath("temp"), "StudioVox
 const isDev = !app.isPackaged && !!process.env.CONNECT_DEV_URL;
 let win: BrowserWindow | null = null;
 let pendingDeepLink: string | null = null;
+let linkReady = false;   // okno už poslouchá odkazy (dřív se odkaz při studeném startu poslal moc brzy a ztratil)
 let quitting = false;
 const startHidden = process.argv.includes("--hidden");   // spuštění se systémem: jen do lišty
 const iconPath = () => path.join(__dirname, "../dist/icon.png");
@@ -49,7 +50,7 @@ function deepLinkFrom(argv: string[]): string | null {
 }
 
 function sendDeepLink(url: string) {
-  if (win && !win.webContents.isLoading()) win.webContents.send("connect:deep-link", url);
+  if (win && linkReady) win.webContents.send("connect:deep-link", url);
   else pendingDeepLink = url;
 }
 
@@ -89,9 +90,8 @@ function createWindow() {
   });
   win.on("maximize", () => win?.webContents.send("connect:window-state", { maximized: true }));
   win.on("unmaximize", () => win?.webContents.send("connect:window-state", { maximized: false }));
-  win.webContents.on("did-finish-load", () => {
-    if (pendingDeepLink) { win?.webContents.send("connect:deep-link", pendingDeepLink); pendingDeepLink = null; }
-  });
+  linkReady = false;
+  win.webContents.on("did-start-loading", () => { linkReady = false; });
   // externí odkazy jen v systémovém prohlížeči (platby a účet na webu)
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
@@ -121,6 +121,10 @@ if (setupMode) {
 
   app.whenReady().then(() => {
     pendingDeepLink = deepLinkFrom(process.argv);
+    ipcMain.on("connect:deep-link-ready", () => {
+      linkReady = true;
+      if (pendingDeepLink) { win?.webContents.send("connect:deep-link", pendingDeepLink); pendingDeepLink = null; }
+    });
     ipcMain.handle("connect:app-info", () => ({ version: app.getVersion(), platform: process.platform, locale: app.getLocale() }));
     ipcMain.on("connect:window", (_e, action: "minimize" | "maximize" | "close") => {
       if (!win) return;
@@ -145,7 +149,7 @@ if (setupMode) {
     const wrap = <T>(fn: () => T) => { try { return { ok: true as const, value: fn() }; } catch (e) { return { ok: false as const, error: (e as Error).message }; } };
     const wrapA = async <T>(fn: () => Promise<T>) => { try { return { ok: true as const, value: await fn() }; } catch (e) { return { ok: false as const, error: (e as Error).message }; } };
     ipcMain.handle("connect:installs-get", () => { void syncApps(); return installsState(); });
-    ipcMain.handle("connect:install", (_e, id: string, mode: "install" | "update" | "repair", dir?: string) => wrap(() => enqueue(String(id), mode, dir)));
+    ipcMain.handle("connect:install", (_e, id: string, mode: "install" | "update" | "repair", dir?: string, modules?: string[]) => wrap(() => enqueue(String(id), mode, dir, Array.isArray(modules) ? modules.map(String) : [])));
     ipcMain.handle("connect:download-pause", (_e, id: string) => pause(String(id)));
     ipcMain.handle("connect:download-resume", (_e, id: string) => resume(String(id)));
     ipcMain.handle("connect:download-cancel", (_e, id: string) => cancel(String(id)));

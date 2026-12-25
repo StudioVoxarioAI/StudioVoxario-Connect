@@ -158,6 +158,12 @@ export const en: Dict = {
     pause: "Pause", resume: "Resume", cancel: "Cancel", retry: "Try again",
     mode_install: "Install", mode_update: "Update", mode_repair: "Repair files",
   },
+  modules: {
+    title: "Modules", hint: "Install only what you use. Other modules and your projects stay.", installed: "Installed", waiting: "Installing", add: "Install",
+    dialogTitle: "Add the module {{name}}?", dialogFirst: "Install {{app}} with the module {{name}}?",
+    dialogText: "Connect downloads the installer, verifies it and adds the module. Other modules and your projects stay.", dialogFirstText: "Connect downloads the installer, verifies it and installs the program with this module only. You can add others at any time.",
+    open: "The program can stay open. If a newer version is available, the installer will ask you to close it.",
+  },
   install: {
     textApp: "Connect downloads the {{name}} installer, verifies it and runs it. Finish the setup in its window – Connect then detects the app.", textSilent: "Connect downloads the installer, verifies it and installs {{name}} in the background.", elevation: "Windows will ask for administrator permission (install for all users).", textWin: "Apps are installed on Windows.", 
     title: "Install {{name}}", text: "The game is downloaded and verified (SHA-256). You can pause any time – Connect resumes after a restart.",
