@@ -64,7 +64,7 @@ const api = {
   },
   installs: {
     get: (): Promise<InstallsState> => ipcRenderer.invoke("connect:installs-get"),
-    install: (id: string, mode: "install" | "update" | "repair" = "install", dir?: string): Promise<Result<InstallsState>> => ipcRenderer.invoke("connect:install", id, mode, dir),
+    install: (id: string, mode: "install" | "update" | "repair" = "install", dir?: string, modules?: string[]): Promise<Result<InstallsState>> => ipcRenderer.invoke("connect:install", id, mode, dir, modules),
     pause: (id: string): Promise<InstallsState> => ipcRenderer.invoke("connect:download-pause", id),
     resume: (id: string): Promise<InstallsState> => ipcRenderer.invoke("connect:download-resume", id),
     cancel: (id: string): Promise<InstallsState> => ipcRenderer.invoke("connect:download-cancel", id),
@@ -119,6 +119,7 @@ const api = {
   onDeepLink: (cb: (url: string) => void) => {
     const fn = (_e: unknown, url: string) => cb(url);
     ipcRenderer.on("connect:deep-link", fn);
+    ipcRenderer.send("connect:deep-link-ready");
     return () => { ipcRenderer.removeListener("connect:deep-link", fn); };
   },
   onWindowState: (cb: (s: { maximized: boolean }) => void) => {

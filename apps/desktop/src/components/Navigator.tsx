@@ -1,6 +1,6 @@
 // Navigace z hlavního procesu: deep linky studiovoxario:// (web, nákup) a nabídka ikony v liště.
 //   studiovoxario://product/<id>                  -> detail produktu v obchodě
-//   studiovoxario://library[/<id>]                -> knihovna (případně vybraná položka)
+//   studiovoxario://library[/<id>[?module=<m>]]   -> knihovna (případně vybraná položka a nabídka instalace modulu)
 //   studiovoxario://purchase-complete?product=<id> -> obnovit knihovnu a licence, otevřít položku v knihovně
 //   studiovoxario://downloads | settings | account
 import { parseDeepLink } from "@connect/catalog-client";

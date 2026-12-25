@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { SignInPanel } from "../components/SignInPanel";
 import { InstallPanel } from "../components/InstallPanel";
+import { ModulesPanel } from "../components/ModulesPanel";
 import { useAuth, useLibrary } from "../lib/account";
 import { bridge } from "../lib/bridge";
 import { formatSize, useCatalog } from "../lib/catalog";
@@ -89,6 +90,7 @@ export function Library() {
           </section>
         ) : null}
         <div className="px-8 py-6">
+          {sel && <ModulesPanel key={sel.p.id} p={sel.p} request={params.get("module")} onDone={() => setParams({ select: sel.p.id }, { replace: true })} />}
           <div className="mb-5 flex items-center justify-between">
             <div className="font-display text-sm uppercase tracking-[0.18em] text-muted">{t(`library.${cat}`)} · {filtered.length}</div>
             <div className="flex gap-1">

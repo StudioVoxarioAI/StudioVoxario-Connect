@@ -156,6 +156,12 @@ export const cs = {
     pause: "Pozastavit", resume: "Pokračovat", cancel: "Zrušit", retry: "Zkusit znovu",
     mode_install: "Instalace", mode_update: "Aktualizace", mode_repair: "Oprava souborů",
   },
+  modules: {
+    title: "Moduly", hint: "Nainstalujte si jen to, co používáte. Ostatní moduly i projekty zůstanou.", installed: "Nainstalováno", waiting: "Instaluje se", add: "Nainstalovat",
+    dialogTitle: "Přidat modul {{name}}?", dialogFirst: "Nainstalovat {{app}} s modulem {{name}}?",
+    dialogText: "Connect stáhne instalátor, ověří ho a modul přidá. Ostatní moduly i projekty zůstanou.", dialogFirstText: "Connect stáhne instalátor, ověří ho a nainstaluje program jen s tímto modulem. Další můžete přidat kdykoli.",
+    open: "Program může zůstat otevřený. Kdyby byla ke stažení novější verze, instalace vás požádá o jeho zavření.",
+  },
   install: {
     textApp: "Connect stáhne instalátor {{name}}, ověří ho a spustí. Dokončete instalaci v jeho okně – Connect ji pak sám rozpozná.", textSilent: "Connect stáhne instalátor, ověří ho a nainstaluje {{name}} na pozadí.", elevation: "Windows si vyžádá oprávnění správce (instalace pro všechny uživatele).", textWin: "Instalace aplikací probíhá ve Windows.", 
     title: "Instalovat {{name}}", text: "Hra se stáhne a ověří (SHA-256). Stahování můžete kdykoli pozastavit – po restartu Connect naváže.",

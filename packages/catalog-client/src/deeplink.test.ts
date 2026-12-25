@@ -8,6 +8,10 @@ describe("parseDeepLink", () => {
     expect(parseDeepLink("studiovoxario://purchase-complete?product=voxario-studio-engine")).toEqual({ route: "/library?select=voxario-studio-engine", purchase: true });
     expect(parseDeepLink("studiovoxario://downloads")).toEqual({ route: "/downloads" });
   });
+  it("modul programu", () => {
+    expect(parseDeepLink("studiovoxario://library/voxario-studio-engine?module=video")).toEqual({ route: "/library?select=voxario-studio-engine&module=video" });
+    expect(parseDeepLink("studiovoxario://library/voxario-studio-engine?module=a%26b%2Fc")).toEqual({ route: "/library?select=voxario-studio-engine" });
+  });
   it("odmítne cizí protokol a podezřelé ID", () => {
     expect(parseDeepLink("https://evil.example/product/x")).toBeNull();
     expect(parseDeepLink("studiovoxario://product/..%2F..%2Fx")).toEqual({ route: "/store" });

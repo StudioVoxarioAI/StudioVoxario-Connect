@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-25",
+    "title": "Moduly Voxario Studio Engine",
+    "titleEn": "Voxario Studio Engine modules",
+    "changes": [
+      {
+        "type": "feature",
+        "text": "V Knihovně u Voxario Studio Engine jsou Moduly: Tvorba her, 3D tisk a modelování, Střih videa. Nainstalujete jen to, co používáte, a další modul přidáte jedním tlačítkem. Funguje to od Enginu 1.50.",
+        "textEn": "The Library shows Modules for Voxario Studio Engine: Game creation, 3D printing and modeling, Video editing. Install only what you use and add another module with one button. Works from Engine 1.50."
+      },
+      {
+        "type": "feature",
+        "text": "Tlačítko Nainstalovat přímo v Enginu otevře Connect, který modul po potvrzení stáhne, ověří a přidá.",
+        "textEn": "The Install button inside the Engine opens Connect, which downloads, verifies and adds the module after you confirm."
+      },
+      {
+        "type": "fix",
+        "text": "Odkaz z webu nebo z programu už se neztratí, když Connect ještě neběžel.",
+        "textEn": "A link from the website or an app is no longer lost when Connect was not running yet."
+      }
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-09",
     "title": "Aktualizace v okně, rychlejší Obchod",

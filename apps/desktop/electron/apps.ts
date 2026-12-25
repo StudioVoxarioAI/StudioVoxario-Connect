@@ -7,7 +7,7 @@
 //   installer  – veřejná URL (GitHub Releases), verze a SHA-256 z versionUrl, pokud popisuje stejný soubor
 //   shop-file  – soubor z obchodu webu (soukromé úložiště shop-files, části do 45 MB), jen s platnou licencí;
 //                stahuje se jménem uživatele (jeho token), web ověří licenci (shop_can_download + RLS úložiště)
-import type { Product } from "@connect/catalog-client";
+import { appModules, installedModules, modulesToInstall, type Product } from "@connect/catalog-client";
 import { expandEnv, parseRegQuery, splitCommandLine } from "@connect/installer-core";
 import { downloadResumable, hashFile, type DownloadCtx } from "@connect/installer-core/node";
 import { execFile, spawn } from "node:child_process";
@@ -177,18 +177,31 @@ function runAndWait(file: string, args: string[], elevate: boolean): Promise<num
   });
 }
 
-/** Spustí stažený instalátor a ověří, že se aplikace nainstalovala. */
-export async function runSetup(p: Product, file: string): Promise<Detected> {
+/** Moduly nainstalovaného programu (složka modules vedle programu); undefined = program moduly nemá. */
+export function readModules(productId: string, dir: string): string[] | undefined {
+  if (!appModules(productId).length) return undefined;
+  let files: string[] = [];
+  try { files = fs.readdirSync(path.join(dir, "modules")); } catch { /* starší instalace */ }
+  return installedModules(productId, files);
+}
+
+/** Spustí stažený instalátor a ověří, že se aplikace nainstalovala. add = moduly, které se mají přidat. */
+export async function runSetup(p: Product, file: string, add: string[] = []): Promise<Detected> {
   if (!isWin) throw new Error("Instalátor aplikace lze spustit jen ve Windows.");
   const b = p.build!;
-  const code = await runAndWait(file, b.silentArgs ?? [], !!b.requiresElevation);
+  const args = [...(b.silentArgs ?? [])];
+  const before = add.length ? await detectApp(p) : null;
+  const wanted = add.length ? modulesToInstall(p.id, before ? readModules(p.id, before.dir) ?? [] : [], add) : [];
+  if (wanted.length) args.push(`/MODULES=${wanted.join(",")}`);
+  const code = await runAndWait(file, args, !!b.requiresElevation);
   if (code === 1223) throw new Error("Instalace byla zrušena (oprávnění správce nebylo uděleno).");
   // vlastní instalátor Voxar.app zapisuje registr asynchronně – chvíli počkat
   for (let i = 0; i < 10; i++) {
     const d = await detectApp(p);
-    if (d) { fs.rmSync(file, { force: true }); return d; }
+    if (d && wanted.every((m) => fs.existsSync(path.join(d.dir, "modules", `${m}.module`)))) { fs.rmSync(file, { force: true }); return d; }
     await new Promise((r) => setTimeout(r, 1000));
   }
+  if (wanted.length && (await detectApp(p))) throw new Error("Modul se nepodařilo přidat – zavřete program a zkuste to znovu.");
   throw new Error(code ? `Instalátor skončil s chybou (${code}).` : "Instalace nebyla dokončena – aplikace se nenašla.");
 }
 

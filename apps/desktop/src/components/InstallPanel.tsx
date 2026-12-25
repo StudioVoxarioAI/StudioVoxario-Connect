@@ -87,7 +87,7 @@ export function InstallPanel({ p }: { p: Product }) {
   );
 }
 
-function Modal({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+export function Modal({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
   // portál do <body>: panel s tlačítkem může být uvnitř rámečku .hud (clip-path), který by okno ořízl a schoval
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm" onMouseDown={onClose}>
