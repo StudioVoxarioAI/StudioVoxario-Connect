@@ -160,6 +160,8 @@ export const en: Dict = {
   },
   modules: {
     title: "Modules", hint: "Install only what you use. Other modules and your projects stay.", installed: "Installed", waiting: "Installing", add: "Install",
+    update: "Update to {{version}}", updateTitle: "Update {{name}} to {{version}}?",
+    updateText: "Connect downloads and verifies only this module. If its data changed too, it uses the full installer. Other modules and your projects stay.", updateOpen: "Save and close any open project of this module first.",
     dialogTitle: "Add the module {{name}}?", dialogFirst: "Install {{app}} with the module {{name}}?",
     dialogText: "Connect downloads the installer, verifies it and adds the module. Other modules and your projects stay.", dialogFirstText: "Connect downloads the installer, verifies it and installs the program with this module only. You can add others at any time.",
     open: "The program can stay open. If a newer version is available, the installer will ask you to close it.",

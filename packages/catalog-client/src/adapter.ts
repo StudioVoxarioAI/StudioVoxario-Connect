@@ -3,6 +3,7 @@
 // Potom se živě doplní: cena z obchodu webu (shop_items podle shopKey) a verze + velikost z manifestu buildu.
 // Každý krok je samostatný – výpadek jednoho zdroje nezastaví ostatní (Promise.allSettled), nic nespadne.
 import { z } from "zod";
+import { appModules, type ModuleFile } from "./modules";
 import { parseProducts, type ParseIssue, type Product } from "./schema";
 
 export const RawCatalog = z.object({
@@ -85,6 +86,15 @@ export async function enrichCatalog(cat: Catalog, fetcher: FetchLike, timeoutMs 
         if (p.build?.kind === "shop-file" && r.file_size) p.sizeBytes = r.file_size;
       }
       live.prices = true;
+    })());
+  }
+  // moduly programu, které se aktualizují zvlášť (web, který je ještě nemá, odpoví chybou – nic se neděje)
+  for (const p of out) {
+    if (!p.shopKey || !appModules(p.id).length || !api?.supabaseUrl || !api.publishableKey) continue;
+    tasks.push((async () => {
+      const url = `${api.supabaseUrl}/rest/v1/shop_module_files?select=module,version,data_id,needs_studio,file_size,shop_items!inner(product_key)&shop_items.product_key=eq.${encodeURIComponent(p.shopKey!)}`;
+      const rows = (await fetchJson(fetcher, url, timeoutMs, { apikey: api.publishableKey! })) as ModuleFile[];
+      p.moduleFiles = rows.map(({ module, version, data_id, needs_studio, file_size }) => ({ module, version, data_id, needs_studio, file_size }));
     })());
   }
   for (const p of out) {

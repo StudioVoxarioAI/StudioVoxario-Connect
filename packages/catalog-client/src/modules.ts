@@ -23,3 +23,48 @@ export function installedModules(productId: string, files: string[]): string[] {
 export function modulesToInstall(productId: string, installed: string[], add: string[]): string[] {
   return appModules(productId).map((m) => m.id).filter((id) => installed.includes(id) || add.includes(id));
 }
+
+/** Balíček jednoho modulu v obchodě; module "core" = úvodní obrazovka a společný základ. */
+export interface ModuleFile { module: string; version: string; data_id: string; needs_studio: string; file_size: number }
+/** Co je v počítači: verze a označení dat z modules/studio.txt ("core") a modules/<id>.module. */
+export type InstalledParts = Record<string, { version: string; data: string }>;
+
+/** Obsah značky modulu: 1. řádek verze, 2. řádek označení dat. Starší instalace (před 1.53) verze nemají. */
+export function parseMark(text: string): { version: string; data: string } | null {
+  const [version = "", data = ""] = text.split(/\r?\n/).map((x) => x.trim());
+  return /^\d+(\.\d+)+$/.test(version) && data ? { version, data } : null;
+}
+
+type Compare = (a: string, b: string) => number;
+
+/** Nainstalované moduly, pro které je v obchodě novější verze: { video: "1.53.1" }. */
+export function moduleUpdates(installed: InstalledParts, files: ModuleFile[], compare: Compare): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of files) {
+    const have = installed[f.module];
+    if (f.module !== "core" && have && compare(f.version, have.version) > 0) out[f.module] = f.version;
+  }
+  return out;
+}
+
+/**
+ * Které malé balíčky stačí stáhnout; null = musí se vzít celý instalátor (změnila se data, starší instalace…).
+ * wanted = moduly k aktualizaci; prázdné = celý program na verzi `latest`.
+ */
+export function planUpdate(installed: InstalledParts, files: ModuleFile[], wanted: string[], latest: string | undefined, compare: Compare): string[] | null {
+  const core = installed.core;
+  if (!core) return null;
+  const file = (id: string) => files.find((f) => f.module === id);
+  const newer = (id: string) => { const f = file(id), have = installed[id]; return !!f && !!have && compare(f.version, have.version) > 0; };
+  let ids = wanted.length ? wanted.filter(newer) : Object.keys(installed).filter(newer);
+  if (!ids.length || wanted.some((id) => !installed[id])) return null;
+  const coreAfter = newer("core") ? file("core")!.version : core.version;
+  if (!wanted.length && latest && compare(coreAfter, latest) < 0) return null;   // balíčky nové verze ještě nejsou nahrané
+  if (!ids.includes("core") && ids.some((id) => compare(file(id)!.needs_studio, core.version) > 0)) {
+    if (!newer("core")) return null;
+    // nový základ si může říct o novější verze i ostatních modulů – aktualizuje se všechno najednou
+    ids = Object.keys(installed).filter(newer);
+  }
+  if (ids.some((id) => file(id)!.data_id !== installed[id]!.data || compare(file(id)!.needs_studio, coreAfter) > 0)) return null;
+  return ids.sort((a, b) => Number(b === "core") - Number(a === "core"));   // základ první, moduly ho potřebují
+}

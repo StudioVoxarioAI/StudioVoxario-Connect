@@ -7,8 +7,8 @@
 //   installer  – veřejná URL (GitHub Releases), verze a SHA-256 z versionUrl, pokud popisuje stejný soubor
 //   shop-file  – soubor z obchodu webu (soukromé úložiště shop-files, části do 45 MB), jen s platnou licencí;
 //                stahuje se jménem uživatele (jeho token), web ověří licenci (shop_can_download + RLS úložiště)
-import { appModules, installedModules, modulesToInstall, type Product } from "@connect/catalog-client";
-import { expandEnv, parseRegQuery, splitCommandLine } from "@connect/installer-core";
+import { appModules, installedModules, modulesToInstall, parseMark, planUpdate, type InstalledParts, type ModuleFile, type Product } from "@connect/catalog-client";
+import { compareVersions, expandEnv, parseRegQuery, splitCommandLine } from "@connect/installer-core";
 import { downloadResumable, hashFile, type DownloadCtx } from "@connect/installer-core/node";
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -87,6 +87,13 @@ async function githubLatestAsset(url: string): Promise<{ url: string; size?: num
   return { url: a.browser_download_url, size: a.size, sha256: sha?.toLowerCase(), version: rel.tag_name?.replace(/^v/, "") };
 }
 
+async function shopHeaders(): Promise<Record<string, string>> {
+  const token = await accessToken();
+  if (!token) throw new Error("Pro stažení se přihlaste.");
+  return { apikey: api().publishableKey, authorization: `Bearer ${token}` };
+}
+const partUrl = (part: string) => `${api().supabaseUrl}/storage/v1/object/authenticated/shop-files/${part.split("/").map(encodeURIComponent).join("/")}`;
+
 async function resolveSource(p: Product): Promise<SetupSource> {
   const b = p.build!;
   if (b.kind === "installer") {
@@ -99,10 +106,8 @@ async function resolveSource(p: Product): Promise<SetupSource> {
     return { file, urls: [gh?.url ?? b.installerUrl], headers: {}, size: gh?.size, sha256: gh?.sha256, version: gh?.version };
   }
   if (b.kind === "shop-file") {
-    const token = await accessToken();
-    if (!token) throw new Error("Pro stažení se přihlaste.");
     const a = api();
-    const headers = { apikey: a.publishableKey, authorization: `Bearer ${token}` };
+    const headers = await shopHeaders();
     const rows = await json<Array<{ id: string; file_name: string | null; file_size: number | null; file_sha256: string | null; file_parts: string[] | null; file_version: string | null }>>(
       `${a.supabaseUrl}/rest/v1/shop_items?select=id,file_name,file_size,file_sha256,file_parts,file_version&product_key=eq.${encodeURIComponent(p.shopKey ?? p.id)}`, headers);
     const it = rows[0];
@@ -111,7 +116,7 @@ async function resolveSource(p: Product): Promise<SetupSource> {
     if (can.ok && (await can.json()) === false) throw new Error("Licence nezahrnuje tuto verzi (aktualizace vypršely) – prodlužte je Upgrade passem na webu.");
     return {
       file: it.file_name || `${p.id}-setup.exe`, size: it.file_size ?? undefined, sha256: it.file_sha256 ?? undefined, version: it.file_version ?? undefined, headers,
-      urls: it.file_parts.map((x) => `${a.supabaseUrl}/storage/v1/object/authenticated/shop-files/${x.split("/").map(encodeURIComponent).join("/")}`),
+      urls: it.file_parts.map(partUrl),
     };
   }
   throw new Error("Tento produkt se neinstaluje samostatně.");
@@ -124,10 +129,14 @@ const PARALLEL_PARTS = 4;
 /** Stáhne instalátor (navazuje po přerušení) a ověří ho. Vrací cestu k souboru a verzi. */
 export async function downloadSetup(p: Product, ctx: Omit<DownloadCtx, "fetch" | "onBytes">, prog: SetupProgress): Promise<{ file: string; version?: string }> {
   const src = await resolveSource(p);
+  prog.onPlan(src.size ?? p.sizeBytes ?? 0);
+  return { file: await downloadSource(p, src, ctx, prog), version: src.version };
+}
+
+async function downloadSource(p: Product, src: SetupSource, ctx: Omit<DownloadCtx, "fetch" | "onBytes">, prog: SetupProgress): Promise<string> {
   const dir = path.join(app.getPath("userData"), "setups", p.id);
   fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, path.basename(src.file));
-  prog.onPlan(src.size ?? p.sizeBytes ?? 0);
   prog.onPhase("downloading");
   const fetcher: DownloadCtx["fetch"] = (url, init) => net.fetch(url, { ...(init as RequestInit), headers: { ...((init?.headers as Record<string, string>) ?? {}), ...src.headers } }) as never;
   const dctx: DownloadCtx = { ...ctx, fetch: fetcher, onBytes: prog.onBytes };
@@ -157,15 +166,43 @@ export async function downloadSetup(p: Product, ctx: Omit<DownloadCtx, "fetch" |
   prog.onPhase("verifying");
   if (src.size !== undefined && fs.statSync(target).size !== src.size) { fs.rmSync(target, { force: true }); throw new Error("Instalátor se nestáhl celý – zkuste to znovu."); }
   if (src.sha256 && (await hashFile(target)) !== src.sha256.toLowerCase()) { fs.rmSync(target, { force: true }); throw new Error("Instalátor se stáhl poškozený (kontrolní součet nesouhlasí) – zkuste to znovu."); }
-  return { file: target, version: src.version };
+  return target;
 }
+
+export interface ModuleUpdate { module: string; version: string; file: string }
+
+/**
+ * Malé balíčky aktualizace místo celého instalátoru (jen program modulu, bez FFmpeg a knihovny obsahu).
+ * wanted = moduly; prázdné = celý program. null = malé balíčky nestačí, vzít celý instalátor.
+ */
+export async function downloadUpdates(p: Product, dir: string, wanted: string[], ctx: Omit<DownloadCtx, "fetch" | "onBytes">, prog: SetupProgress): Promise<ModuleUpdate[] | null> {
+  if (p.build?.kind !== "shop-file" || !appModules(p.id).length) return null;
+  const installed = readParts(p.id, dir);
+  if (!installed.core) return null;
+  const headers = await shopHeaders();
+  type Row = ModuleFile & { file_name: string; file_sha256: string; file_parts: string[] };
+  const rows = await json<Row[]>(`${api().supabaseUrl}/rest/v1/shop_module_files?select=module,version,data_id,needs_studio,file_name,file_size,file_sha256,file_parts,shop_items!inner(product_key)`
+    + `&shop_items.product_key=eq.${encodeURIComponent(p.shopKey ?? p.id)}`, headers).catch(() => []);
+  const plan = planUpdate(installed, rows, wanted, p.latestVersion, compareVersions);
+  if (!plan) return null;
+  const list = plan.map((id) => rows.find((r) => r.module === id)!);
+  if (list.some((r) => !r.file_parts?.length || !r.file_sha256)) return null;
+  prog.onPlan(list.reduce((s, r) => s + r.file_size, 0));
+  const out: ModuleUpdate[] = [];
+  for (const r of list) {
+    const file = await downloadSource(p, { file: r.file_name, size: r.file_size, sha256: r.file_sha256, version: r.version, headers, urls: r.file_parts.map(partUrl) }, ctx, prog);
+    out.push({ module: r.module, version: r.version, file });
+  }
+  return out;
+}
+
+const q = (s: string) => `'${s.replace(/'/g, "''")}'`;   // text v PowerShellu
 
 /** Spustí program a počká na konec; se zvýšenými právy přes UAC (PowerShell Start-Process -Verb RunAs). */
 function runAndWait(file: string, args: string[], elevate: boolean): Promise<number> {
   return new Promise((resolve, reject) => {
     let child;
     if (elevate) {
-      const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
       const argList = args.length ? ` -ArgumentList ${args.map((a) => q(a)).join(",")}` : "";
       const ps = `try { $p = Start-Process -FilePath ${q(file)}${argList} -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1223 }`;
       child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps], { windowsHide: true, stdio: "ignore" });
@@ -183,6 +220,43 @@ export function readModules(productId: string, dir: string): string[] | undefine
   let files: string[] = [];
   try { files = fs.readdirSync(path.join(dir, "modules")); } catch { /* starší instalace */ }
   return installedModules(productId, files);
+}
+
+/** Verze a označení dat nainstalovaných částí; starší instalace (před 1.53) je nemá. */
+export function readParts(productId: string, dir: string): InstalledParts {
+  const out: InstalledParts = {};
+  for (const id of ["core", ...appModules(productId).map((m) => m.id)]) {
+    try {
+      const mark = parseMark(fs.readFileSync(path.join(dir, "modules", id === "core" ? "studio.txt" : `${id}.module`), "utf8"));
+      if (mark) out[id] = mark;
+    } catch { /* není nainstalovaný */ }
+  }
+  return out;
+}
+
+const UPDATE_ERRORS: Record<number, string> = {
+  1223: "Aktualizace byla zrušena (oprávnění správce nebylo uděleno).",
+  5: "Program je otevřený – uložte projekt, zavřete ho a zkuste to znovu.",
+};
+
+/** Nainstaluje stažené balíčky modulů za sebou (jedno potvrzení správce pro všechny) a ověří verze. */
+export async function runUpdates(p: Product, dir: string, updates: ModuleUpdate[]): Promise<Detected> {
+  if (!isWin) throw new Error("Instalátor aplikace lze spustit jen ve Windows.");
+  let code = 0;
+  if (updates.length > 1 && p.build!.requiresElevation) {
+    // vnitřní skript běží už jako správce; -EncodedCommand, aby uvozovky v cestách nic nerozbily
+    const script = updates.map((u) => `$p = Start-Process -FilePath ${q(u.file)} -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode) { exit $p.ExitCode }`).join("\n");
+    code = await runAndWait("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], true);
+  } else {
+    for (const u of updates) { code = await runAndWait(u.file, ["/S"], !!p.build!.requiresElevation); if (code) break; }
+  }
+  const parts = readParts(p.id, dir);
+  const done = updates.every((u) => parts[u.module] && compareVersions(parts[u.module]!.version, u.version) >= 0);
+  if (!done) throw new Error(UPDATE_ERRORS[code] ?? `Aktualizace se nedokončila (${code}) – zkuste to znovu.`);
+  for (const u of updates) fs.rmSync(u.file, { force: true });
+  const d = await detectApp(p);
+  if (!d) throw new Error("Instalace nebyla dokončena – aplikace se nenašla.");
+  return d;
 }
 
 /** Spustí stažený instalátor a ověří, že se aplikace nainstalovala. add = moduly, které se mají přidat. */

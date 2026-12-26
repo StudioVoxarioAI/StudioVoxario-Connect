@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-26",
+    "title": "Aktualizace jednotlivých modulů",
+    "titleEn": "Updates of single modules",
+    "changes": [
+      {
+        "type": "feature",
+        "text": "Moduly Voxario Studio Engine se aktualizují zvlášť. Stáhne se jen malý balíček modulu, který se změnil, ne celý program. Funguje to od Enginu 1.53.",
+        "textEn": "Voxario Studio Engine modules update separately. Only the small package of the changed module is downloaded, not the whole program. Works from Engine 1.53."
+      },
+      {
+        "type": "feature",
+        "text": "U každého modulu je vidět nainstalovaná verze.",
+        "textEn": "Each module shows its installed version."
+      }
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-25",
     "title": "Moduly Voxario Studio Engine",

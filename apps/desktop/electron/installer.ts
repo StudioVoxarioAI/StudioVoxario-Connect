@@ -1,7 +1,7 @@
 // Instalace, aktualizace, oprava, spuštění a odinstalace her (SPEC 6.4, 6.8) – hlavní proces.
 // Fronta stahování je trvalá (přežije restart aplikace i pád): rozpracované soubory zůstávají v <hra>/.staging
 // a runInstall na ně naváže (HTTP Range). Najednou běží jedna úloha (pořadí ve frontě), ostatní čekají.
-import { appModules, type Product } from "@connect/catalog-client";
+import { appModules, moduleUpdates, type Product } from "@connect/catalog-client";
 import { markVerified, readState, rollbackInstall, runInstall, uninstall as removeInstall, dirSize, RateLimiter, type VoxManifest } from "@connect/installer-core/node";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { app, BrowserWindow, shell } from "electron";
 import { compareVersions } from "@connect/installer-core";
-import { detectApp, downloadSetup, readModules, runSetup, uninstallApp } from "./apps";
+import { detectApp, downloadSetup, downloadUpdates, readModules, readParts, runSetup, runUpdates, uninstallApp } from "./apps";
 import { gameTicket } from "./auth";
 import { storageFetch } from "./storage";
 import { currentCatalog, onCatalogChange } from "./catalog";
@@ -31,7 +31,7 @@ export interface InstallRecord {
   external?: boolean; exe?: string; uninstall?: string; machine?: boolean;
 }
 export interface InstallsState {
-  installs: Record<string, InstallRecord & { updateAvailable: boolean; running: boolean; modules?: string[] }>;
+  installs: Record<string, InstallRecord & { updateAvailable: boolean; running: boolean; modules?: string[]; moduleVersions?: Record<string, string>; moduleUpdates?: Record<string, string> }>;
   jobs: Job[];
   speed: number;                 // B/s aktuální
   history: number[];             // posledních 60 vzorků (1 s) pro graf
@@ -81,7 +81,12 @@ export function state(): InstallsState {
     const update = r.external
       ? !p?.build?.selfUpdates && !!p?.latestVersion && !!r.version && compareVersions(p.latestVersion, r.version) > 0
       : !!p?.latestVersion && p.latestVersion !== r.version;
-    out[id] = { ...r, updateAvailable: update, running: running.has(id), modules: r.external ? readModules(id, r.dir) : undefined };
+    out[id] = { ...r, updateAvailable: update, running: running.has(id) };
+    if (r.external && appModules(id).length) {
+      const parts = readParts(id, r.dir);
+      Object.assign(out[id]!, { modules: readModules(id, r.dir), moduleUpdates: moduleUpdates(parts, p?.moduleFiles ?? [], compareVersions),
+        moduleVersions: Object.fromEntries(Object.entries(parts).map(([m, x]) => [m, x.version])) });
+    }
   }
   let diskFree: number | undefined;
   try { const dir = settings().libraries[0] || defaultLibraryDir(); fs.mkdirSync(dir, { recursive: true }); const s = fs.statfsSync(dir); diskFree = s.bavail * s.bsize; } catch { /* nic */ }
@@ -221,15 +226,30 @@ async function pump() {
 /** Aplikace s instalátorem: stáhnout Setup, spustit, rozpoznat instalaci. */
 async function runExternalJob(job: Job, p: Product, ctrl: AbortController) {
   let done = 0;
-  const setup = await downloadSetup(p, { signal: ctrl.signal, limiter }, {
-    onPlan: (total) => setJob(job.productId, (j) => { j.totalBytes = total; j.doneBytes = 0; j.phase = "downloading"; }),
-    onPhase: (ph) => setJob(job.productId, (j) => { j.phase = ph; }),
-    onBytes: (n) => {
+  const progress = {
+    onPlan: (total: number) => setJob(job.productId, (j) => { j.totalBytes = total; j.doneBytes = 0; j.phase = "downloading"; }),
+    onPhase: (ph: "downloading" | "verifying" | "installing") => setJob(job.productId, (j) => { j.phase = ph; }),
+    onBytes: (n: number) => {
       done += n; if (n > 0) windowBytes += n;
       const q = queueStore.get().jobs.find((x) => x.productId === job.productId);
       if (q) { q.doneBytes = Math.max(0, done); emit(); }
     },
-  });
+  };
+  // aktualizace: stačí-li malé balíčky změněných modulů, celý instalátor se nestahuje
+  const rec = installs.get()[job.productId];
+  const updates = job.mode === "update" && rec?.external ? await downloadUpdates(p, rec.dir, job.modules ?? [], { signal: ctrl.signal, limiter }, progress) : null;
+  const now = queueStore.get().jobs.find((x) => x.productId === job.productId);
+  if (updates && now?.mode === "update" && (now.modules ?? []).join() === (job.modules ?? []).join()) {   // během stahování nic nepřibylo
+    setJob(job.productId, (j) => { j.phase = "installing"; });
+    const d = await runUpdates(p, rec!.dir, updates);
+    recordExternal(job.productId, d);
+    queueStore.update((q) => { q.jobs = q.jobs.filter((x) => x.productId !== job.productId); });
+    notify("installed", p.name);
+    hooks.log(`${job.mode} ${job.productId} OK (${updates.map((u) => `${u.module} ${u.version}`).join(", ")})`);
+    return;
+  }
+  done = 0;
+  const setup = await downloadSetup(p, { signal: ctrl.signal, limiter }, progress);
   setJob(job.productId, (j) => { j.phase = "installing"; if (setup.version) j.version = setup.version; });
   const add = queueStore.get().jobs.find((x) => x.productId === job.productId)?.modules ?? [];   // i moduly přidané během stahování
   const d = await runSetup(p, setup.file, add);

@@ -2,6 +2,7 @@
 // nainstalované moduly se čtou ze složky programu. (Samotný instalátor běží jen ve Windows.)
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
@@ -12,13 +13,25 @@ const pf = path.join(ud, "ProgramFiles");
 const dir = path.join(pf, "Voxario Studio");
 fs.mkdirSync(path.join(dir, "modules"), { recursive: true });
 fs.writeFileSync(path.join(dir, "VoxarioEditor.exe"), "MZ fake");
-fs.writeFileSync(path.join(dir, "modules", "print.module"), "1.50.0");
+fs.writeFileSync(path.join(dir, "modules", "print.module"), "1.53.0\r\n0\r\n");
+fs.writeFileSync(path.join(dir, "modules", "studio.txt"), "1.53.0\r\n1\r\n");
+// falešný web: katalog z aplikace, v obchodě je novější balíček modulu 3D tisk (a novější střih, který tu není)
+const web = http.createServer((q, r) => {
+  const send = (x) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(x)); };
+  const row = (module, version) => ({ module, version, data_id: "0", needs_studio: "1.53.0", file_size: 5_000_000 });
+  if (q.url.startsWith("/catalog.json")) return send({ ...bundled, updatedAt: new Date().toISOString(), api: { ...bundled.api, supabaseUrl: base } });
+  if (q.url.includes("/shop_module_files")) return send([row("core", "1.53.0"), row("print", "1.53.1"), row("video", "1.53.1")]);
+  send([]);
+});
+await new Promise((r) => web.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${web.address().port}`;
+const bundled = JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
 const out = path.resolve("shots");
 fs.mkdirSync(out, { recursive: true });
 const ok = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode = 1; } else console.log("OK:", m); };
 const E = "voxario-studio-engine";
 const app = await _electron.launch({ executablePath: require("electron"), args: [".", "--no-sandbox", `studiovoxario://library/${E}?module=video`],
-  env: { ...process.env, LANG: "cs_CZ.UTF-8", LANGUAGE: "cs", CONNECT_DEMO: "1", CONNECT_DEMO_STATES: JSON.stringify({ [E]: "owned" }), CONNECT_USER_DATA: ud, ProgramFiles: pf } });
+  env: { ...process.env, LANG: "cs_CZ.UTF-8", LANGUAGE: "cs", CONNECT_DEMO: "1", CONNECT_DEMO_STATES: JSON.stringify({ [E]: "owned" }), CONNECT_USER_DATA: ud, CONNECT_CATALOG_URL: `${base}/catalog.json`, ProgramFiles: pf } });
 const win = await app.firstWindow();
 await win.setViewportSize({ width: 1440, height: 900 });
 const dialog = win.getByRole("dialog", { name: /Střih videa/ });
@@ -40,10 +53,23 @@ ok(st.jobs.length === 1 && JSON.stringify(st.jobs[0]?.modules) === '["video","ga
 await win.evaluate((id) => window.connect.installs.cancel(id), E);
 await win.waitForTimeout(600);
 await win.screenshot({ path: path.join(out, "41-moduly.png") });
+// aktualizace jen jednoho modulu
+ok(JSON.stringify(st.installs[E].moduleUpdates) === '{"print":"1.53.1"}', `novější je jen modul 3D tisk: ${JSON.stringify(st.installs[E].moduleUpdates)}`);
+await win.getByRole("button", { name: "Aktualizovat na 1.53.1" }).click();
+const update = win.getByRole("dialog", { name: /Aktualizovat 3D tisk a modelování na 1.53.1/ });
+await win.waitForTimeout(500);
+await win.screenshot({ path: path.join(out, "42-modul-aktualizace.png") });
+await update.getByRole("button", { name: "Aktualizovat" }).click();
+await win.waitForTimeout(400);
+st = await win.evaluate(() => window.connect.installs.get());
+ok(st.jobs[0]?.mode === "update" && JSON.stringify(st.jobs[0]?.modules) === '["print"]', `úloha aktualizace: ${JSON.stringify(st.jobs[0])}`);
+await win.evaluate((id) => window.connect.installs.cancel(id), E);
+fs.writeFileSync(path.join(dir, "modules", "print.module"), "1.53.1\r\n0\r\n");
 fs.writeFileSync(path.join(dir, "modules", "video.module"), "1.50.0");
 await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0].webContents.send("connect:deep-link", url), `studiovoxario://library/${E}?module=video`);
 await win.evaluate(() => window.connect.installs.get()); await win.waitForTimeout(1500);
 st = await win.evaluate(() => window.connect.installs.get());
 ok(st.installs[E].modules.includes("video"), "modul přidaný mimo Connect je vidět");
 await app.close();
+web.close();
 fs.rmSync(ud, { recursive: true, force: true });
