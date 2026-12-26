@@ -158,6 +158,8 @@ export const cs = {
   },
   modules: {
     title: "Moduly", hint: "Nainstalujte si jen to, co používáte. Ostatní moduly i projekty zůstanou.", installed: "Nainstalováno", waiting: "Instaluje se", add: "Nainstalovat",
+    update: "Aktualizovat na {{version}}", updateTitle: "Aktualizovat {{name}} na {{version}}?",
+    updateText: "Connect stáhne a ověří jen tento modul. Když se změnila i jeho data, vezme celý instalátor. Ostatní moduly i projekty zůstanou.", updateOpen: "Otevřený projekt tohoto modulu nejdřív uložte a zavřete.",
     dialogTitle: "Přidat modul {{name}}?", dialogFirst: "Nainstalovat {{app}} s modulem {{name}}?",
     dialogText: "Connect stáhne instalátor, ověří ho a modul přidá. Ostatní moduly i projekty zůstanou.", dialogFirstText: "Connect stáhne instalátor, ověří ho a nainstaluje program jen s tímto modulem. Další můžete přidat kdykoli.",
     open: "Program může zůstat otevřený. Kdyby byla ke stažení novější verze, instalace vás požádá o jeho zavření.",

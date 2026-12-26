@@ -72,6 +72,8 @@ export const Product = z.object({
   developer: z.string().optional(),
   /** související produkty (Fantasy ↔ Ashes of Eryon) – zobrazí se v detailu */
   related: z.array(z.string()).optional(),
+  /** Malé balíčky aktualizace jednotlivých modulů (shop_module_files); doplňuje se živě z webu. */
+  moduleFiles: z.array(z.object({ module: z.string(), version: z.string(), data_id: z.string(), needs_studio: z.string(), file_size: z.number() })).optional(),
   /** Odkud se bere cena: záznam obchodu webu (shop_items.product_key) – cena z obchodu má přednost. */
   shopKey: z.string().optional(),
   /** Odkud se stahuje (Fáze 3 a 6): manifest hry, instalátor aplikace, soubor z obchodu, nebo modul jiné aplikace. */
